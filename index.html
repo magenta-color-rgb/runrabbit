@@ -1,0 +1,542 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Догони зайчика</title>
+<meta name="claude:search" content="Детская игра на таблицу умножения в милом аниме-стиле. Ребёнок решает примеры: за верный ответ зайчик бросает девочке конфету и она приближается, за неверный — банановую кожуру. Есть три режима: вся таблица, умножение на одно число и умножение до числа, а также настройка для начинающих.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&display=swap">
+<style>
+/* Макет: сверху счёт, посередине сцена, снизу пример и крупные кнопки */
+:root{--ink:#4a2f55;--paper:#fff8fb;--pink:#ff6f9f;--pink-dark:#d94a7b;--mint:#bdeedb;--sun:#ffd45c;--sky:#aee0ff;
+--font:'Balsamiq Sans','Comic Sans MS',system-ui,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--font);font-size:16px;
+padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-x:hidden}
+.app{max-width:900px;margin:0 auto;height:100%;min-height:520px;display:flex;flex-direction:column;gap:8px;padding-block:8px}
+.hud{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px;min-height:36px}
+.hud span{font-variant-numeric:tabular-nums}
+.stage{position:relative;flex:1;min-height:200px;border:3px solid var(--ink);border-radius:22px;overflow:hidden;background:var(--sky)}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--paper);border:2px solid var(--ink);
+border-radius:99px;padding:6px 16px;max-width:92%;width:max-content;text-align:center}
+.panel{flex:none}
+button{font-family:var(--font);font-size:18px;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:14px;
+box-shadow:0 3px 0 var(--ink);padding:10px 14px;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pink-dark);outline-offset:2px}
+.primary{background:var(--pink);font-weight:700}
+.small{font-size:14px;padding:5px 10px}
+.question{display:flex;justify-content:center;align-items:center;gap:12px;font-size:34px;font-weight:700;min-height:54px;font-variant-numeric:tabular-nums}
+.answer{min-width:92px;text-align:center;background:#fff;border:3px dashed var(--pink);border-radius:14px;padding:0 10px}
+.answer.ok{background:var(--mint);border-style:solid}
+.answer.bad{background:#ffd3d3;border-style:solid}
+.note{min-height:22px;text-align:center;margin:2px 0 6px}
+.keys{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;padding-bottom:4px}
+.keys button{font-size:24px;padding:8px 0}
+.overlay{position:absolute;inset:0;display:flex;overflow:auto;padding:12px;background:rgba(74,47,85,.18)}
+.card{margin:auto;width:min(440px,100%);background:var(--paper);border:3px solid var(--ink);border-radius:22px;padding:18px;text-align:center;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:28px;line-height:1.15;text-wrap:balance}
+h2{margin:0;font-size:22px;text-wrap:balance}
+p{margin:0;line-height:1.4}
+input{font-family:var(--font);font-size:22px;text-align:center;width:100%;padding:10px;border:2px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink)}
+.novice{display:flex;gap:10px;align-items:center;text-align:left;background:var(--mint);border:2px solid var(--ink);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.35;cursor:pointer}
+.novice input{width:24px;height:24px;flex:none;accent-color:var(--pink-dark);margin:0}
+.hint{position:absolute;top:52px;left:50%;transform:translateX(-50%);background:var(--paper);border:2px solid var(--ink);border-radius:14px;padding:6px 12px;width:max-content;max-width:94%;text-align:center;font-size:13px}
+.dots{display:grid;gap:3px;justify-content:center;margin-bottom:3px}
+.dots i{width:9px;height:9px;border-radius:50%;background:var(--pink)}
+.dots i.alt{background:#7b6cf0}
+.stack{display:flex;flex-direction:column;gap:10px}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.end{text-align:center;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}
+.big{font-size:22px;font-weight:700}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+</style>
+
+<div class="app">
+  <div class="hud">
+    <span id="who">Догони зайчика</span>
+    <span id="score"></span>
+    <span class="row">
+      <button class="small" id="soundBtn">Звук: вкл</button>
+      <button class="small" id="menuBtn" hidden>Меню</button>
+    </span>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Зайчик убегает от девочки"></canvas>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <div class="hint" id="hint" hidden><div class="dots" id="dots"></div><span id="hintText"></span></div>
+    <div class="overlay" id="overlay">
+      <form class="card" id="nameScreen">
+        <h1>Догони зайчика!</h1>
+        <p>Решай примеры, чтобы девочка догнала и обняла пушистика.</p>
+        <label for="nameInput">Как тебя зовут?</label>
+        <input id="nameInput" maxlength="16" autocomplete="off" placeholder="Твоё имя">
+        <button class="primary" type="submit">Дальше</button>
+      </form>
+      <div class="card" id="modeScreen" hidden>
+        <h2 id="hello"></h2>
+        <label class="novice"><input type="checkbox" id="novice">
+          <span><b>Режим для начинающих</b><br>Зайчик бежит медленно и не ускоряется, а точки помогают сосчитать ответ.</span></label>
+        <div class="stack">
+          <button class="primary" data-mode="all">Вся таблица умножения</button>
+          <button data-mode="one">Умножение на одно число</button>
+          <button data-mode="upto">Умножение до числа</button>
+        </div>
+      </div>
+      <div class="card" id="numScreen" hidden>
+        <h2 id="numTitle"></h2>
+        <p id="numHint"></p>
+        <div class="nums" id="nums"></div>
+        <button class="small" id="backBtn">Назад</button>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <div id="play" hidden>
+      <div class="question"><span id="ex">2 × 2</span><span>=</span><span class="answer" id="ans">?</span></div>
+      <p class="note" id="note" aria-live="polite"></p>
+      <div class="keys" id="keys"></div>
+    </div>
+    <div class="end" id="end" hidden>
+      <h2 id="endTitle"></h2>
+      <p class="big" id="endScore"></p>
+      <p id="endMistakes"></p>
+      <div class="row">
+        <button class="primary" id="againBtn">Играть ещё раз</button>
+        <button id="modesBtn">Другой режим</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), g = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- состояние ---------- */
+let playerName = '', mode = 'all', num = 2, novice = false;
+let state = 'menu';            // menu | play | hug | escape
+let pg = .10, pgTarget = .10, pb = .36;
+let speed, answered, solved, deck, cur, typed, lockUntil, pauseBunny, mistakes;
+let t = 0, last = 0, scroll = 0, endTimer = 0, toastTimer = 0;
+let girlMood = 'run', moodTime = 0, throwTime = 0;
+let flying = [], hearts = [], peels = [];
+const BASE_SPEED = .005, CANDY = .055, BANANA = .06;
+
+/* ---------- звук ---------- */
+let audio = null, muted = false;
+function tone(freqs, type = 'sine', step = .09) {
+  if (muted) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    freqs.forEach((f, i) => {
+      const o = audio.createOscillator(), v = audio.createGain(), s = audio.currentTime + i * step;
+      o.type = type; o.frequency.value = f;
+      v.gain.setValueAtTime(.12, s); v.gain.exponentialRampToValueAtTime(.001, s + step * 1.6);
+      o.connect(v); v.connect(audio.destination); o.start(s); o.stop(s + step * 1.7);
+    });
+  } catch (e) {}
+}
+
+/* ---------- примеры ---------- */
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function buildDeck() {
+  const list = [];
+  const from = mode === 'one' ? num : 2;
+  const to = mode === 'all' ? 9 : num;
+  for (let a = from; a <= to; a++)
+    for (let b = 2; b <= 9; b++) list.push(Math.random() < .5 ? [a, b] : [b, a]);
+  return shuffle(list);
+}
+function nextExample() {
+  if (!deck.length) {
+    deck = buildDeck();
+    if (cur && deck[0][0] * deck[0][1] === cur[0] * cur[1]) deck.push(deck.shift());
+  }
+  cur = deck.shift(); typed = '';
+  $('ex').textContent = cur[0] + ' × ' + cur[1];
+  $('ans').textContent = '?'; $('ans').className = 'answer'; $('note').textContent = '';
+  showHint();
+}
+function showHint() {
+  $('hint').hidden = !novice;
+  if (!novice) return;
+  const [a, b] = cur;
+  $('dots').style.gridTemplateColumns = 'repeat(' + b + ', 9px)';
+  $('dots').textContent = '';
+  for (let i = 0; i < a * b; i++) {
+    const d = document.createElement('i');
+    if (Math.floor(i / b) % 2) d.className = 'alt';
+    $('dots').appendChild(d);
+  }
+  $('hintText').textContent = a + (a < 5 ? ' ряда по ' : ' рядов по ') + b;
+}
+
+/* ---------- ход игры ---------- */
+function toast(text, sec = 2) { $('toast').textContent = text; $('toast').hidden = false; toastTimer = sec; }
+function show(screen) {
+  for (const id of ['nameScreen', 'modeScreen', 'numScreen']) $(id).hidden = id !== screen;
+  $('overlay').hidden = !screen;
+}
+function resetScene() {
+  pg = pgTarget = .10; pb = .36; flying = []; hearts = []; peels = []; girlMood = 'run'; moodTime = 0; pauseBunny = 0;
+}
+function start() {
+  resetScene();
+  novice = $('novice').checked;
+  state = 'play'; speed = novice ? BASE_SPEED / 2 : BASE_SPEED; answered = 0; solved = 0; mistakes = []; lockUntil = 0; cur = null;
+  deck = buildDeck(); nextExample();
+  show(null); $('play').hidden = false; $('end').hidden = true; $('menuBtn').hidden = false;
+  updateScore(); toast(playerName + ', лови зайчика!');
+  document.activeElement.blur();
+}
+function toModes() {
+  state = 'menu'; resetScene(); $('hint').hidden = true; show('modeScreen');
+  $('play').hidden = true; $('end').hidden = true; $('menuBtn').hidden = true; $('toast').hidden = true; $('score').textContent = '';
+}
+function updateScore() { $('score').textContent = 'Решено: ' + solved; }
+
+function press(k) {
+  if (state !== 'play' || t < lockUntil || pgTarget >= pb) return;
+  if (k === 'del') typed = typed.slice(0, -1);
+  else if (k === 'ok') return submit();
+  else if (typed.length < 3) typed += k;
+  $('ans').textContent = typed || '?';
+}
+function submit() {
+  if (!typed) return;
+  const right = cur[0] * cur[1], ok = Number(typed) === right;
+  answered++; throwTime = .4;
+  if (ok) {
+    solved++;
+    $('ans').classList.add('ok'); $('note').textContent = 'Верно! Конфетка летит';
+    flying.push({ kind: 'candy', k: 0 });
+    pgTarget += CANDY;
+    tone([523, 659, 784]);
+    lockUntil = t + .6;
+  } else {
+    $('ans').classList.add('bad'); $('ans').textContent = typed;
+    $('note').textContent = 'Запомни: ' + cur[0] + ' × ' + cur[1] + ' = ' + right;
+    flying.push({ kind: 'banana', k: 0 });
+    mistakes.push(cur[0] + ' × ' + cur[1] + ' = ' + right);
+    deck.splice(Math.min(3, deck.length), 0, cur.slice());   // повторим чуть позже
+    tone([300, 220], 'triangle', .14);
+    lockUntil = pauseBunny = novice ? 3.5 : 2.2; lockUntil += t;
+  }
+  updateScore();
+  if (!novice && answered % 5 === 0) { speed *= 1.15; toast('Зайчик побежал быстрее!'); }
+  const asked = answered;
+  setTimeout(() => { if (state === 'play' && answered === asked && pgTarget < pb) nextExample(); }, ok ? 600 : novice ? 3500 : 2200);
+}
+
+function finish(result) {
+  state = result; $('hint').hidden = true; endTimer = 1.6; flying = []; $('toast').hidden = true;
+  if (result === 'hug') { girlMood = 'hug'; tone([523, 659, 784, 1046], 'sine', .13); }
+  else { girlMood = 'sad'; tone([440, 370, 294], 'triangle', .2); }
+  $('note').textContent = result === 'hug' ? 'Обнимашки!' : 'Ой, зайчик убегает!';
+}
+function showEnd() {
+  $('play').hidden = true; $('end').hidden = false; $('menuBtn').hidden = true;
+  $('endTitle').textContent = state === 'hug' ? playerName + ', ура! Зайчика обняли!' : playerName + ', заяц убежал!';
+  $('endScore').textContent = 'Решено верно: ' + solved + ' из ' + answered;
+  $('endMistakes').textContent = mistakes.length ? 'Повтори: ' + [...new Set(mistakes)].slice(-6).join(',  ') : (answered ? 'Ни одной ошибки!' : '');
+}
+
+/* ---------- рисование ---------- */
+let W = 0, H = 0, U = 60, groundY = 0;
+function resize() {
+  const r = $('stage').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+  W = r.width - 6; H = r.height - 6;
+  cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  U = Math.max(40, Math.min(H / 3.1, W / 6.5, 120));
+  groundY = H - Math.max(22, H * .12);
+}
+new ResizeObserver(resize).observe($('stage'));
+
+function oval(x, y, rx, ry, fill, line, rot = 0) {
+  g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, 7);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (line) { g.strokeStyle = line; g.lineWidth = .035; g.stroke(); }
+}
+function path(d, fill, line, w = .035) {
+  const p = new Path2D(d);
+  if (fill) { g.fillStyle = fill; g.fill(p); }
+  if (line) { g.strokeStyle = line; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(p); }
+}
+function limb(x1, y1, x2, y2, w, color) {
+  g.lineCap = 'round';
+  for (const [c, lw] of [['#4a2f55', w + .06], [color, w]]) {
+    g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+}
+const INK = '#4a2f55', SKIN = '#ffe3d0', HAIR = '#8a4f7d';
+
+function eye(x, y, mood, iris) {
+  if (mood === 'happy') return path(`M${x - .09} ${y + .02} Q${x} ${y - .1} ${x + .09} ${y + .02}`, null, INK, .045);
+  if (mood === 'dizzy') return path(`M${x - .07} ${y - .07} L${x + .05} ${y} L${x - .07} ${y + .07}`, null, INK, .045);
+  oval(x, y, .085, .12, INK);
+  oval(x, y + .025, .062, .08, iris);
+  oval(x + .028, y - .045, .033, .038, '#fff');
+  oval(x - .028, y + .05, .016, .016, '#fff');
+  path(`M${x - .11} ${y - .15} Q${x} ${y - .25} ${x + .11} ${y - .15}`, null, INK, .04);
+}
+
+function bunnyeye(x, y, mood, iris) {
+  if (mood === 'happy') return path(`M${x - .09} ${y + .02} Q${x} ${y - .1} ${x + .09} ${y + .02}`, null, INK, .045);
+  if (mood === 'dizzy') return path(`M${x - .07} ${y - .07} L${x + .05} ${y} L${x - .07} ${y + .07}`, null, INK, .045);
+  oval(x, y, .085, .12, INK);
+  oval(x, y + .025, .062, .08, iris);
+  oval(x + .028, y - .045, .033, .038, '#fff');
+  oval(x - .028, y + .05, .016, .016, '#fff');
+}
+
+/* Углы отсчитываются от вертикали вниз, плюс = вперёд (вправо) */
+function joint(x, y, a, len) { return [x + Math.sin(a) * len, y + Math.cos(a) * len]; }
+function leg(p, moving, skin) {
+  // колено сгибается, пока нога идёт вперёд, и выпрямляется на опоре
+  const thigh = moving ? .75 * Math.sin(p) : (Math.sin(p) > 0 ? .1 : -.1);
+  const bend = moving ? .25 + 1.35 * Math.max(0, Math.cos(p)) : 0;
+  const hip = [0, -.52], knee = joint(...hip, thigh, .24), foot = joint(...knee, thigh - bend, .23);
+  limb(...hip, ...knee, .11, skin); limb(...knee, ...foot, .1, skin);
+  g.save(); g.translate(...foot); g.rotate(-(thigh - bend) * .6);
+  oval(.05, .015, .13, .07, '#e0517f', INK); g.restore();
+}
+function arm(p, moving, skin) {
+  const upper = moving ? -.85 * Math.sin(p) : (Math.sin(p) > 0 ? .25 : -.25);
+  const sh = [.02, -.83], elbow = joint(...sh, upper, .2), hand = joint(...elbow, upper + (moving ? 1.5 : .2), .18);
+  limb(...sh, ...elbow, .1, skin); limb(...elbow, ...hand, .09, skin);
+}
+
+function drawGirl(x, y, mood, moving) {
+  const p = t * 11, far = '#efc3ad';
+  g.save(); g.translate(x, y); g.scale(U, U);
+  if (mood === 'slip') {
+    const k = Math.sin(Math.min(1, moodTime / 1.4) * Math.PI);
+    g.translate(0, -.15 * k); g.rotate(-1.15 * k);
+  } else if (moving) g.translate(0, -Math.abs(Math.sin(p)) * .08);
+  if (mood !== 'hug') arm(p + Math.PI, moving, far);
+  leg(p + Math.PI, moving, far);
+  leg(p, moving, SKIN);
+  // корпус и голова наклонены вперёд
+  g.translate(0, -.5); g.rotate(moving ? .16 : 0); g.translate(0, .5);
+  // хвостик развевается позади
+  const sway = moving ? Math.sin(p + 1) * .09 : 0, lift = moving ? -.2 : .2;
+  path(`M-.3 -1.6 C-.8 ${-1.8 + sway} -1.15 ${-1.45 + sway + lift} -1.2 ${-1.1 + sway + lift} C-.95 ${-1.3 + sway + lift} -.7 -1.3 -.32 -1.28 Z`, HAIR, INK);
+  oval(0, -1.42, .52, .52, HAIR, INK);
+  // платье
+  path('M-.2 -.93 L.2 -.93 L.34 -.4 Q-.05 -.3 -.48 -.42 Z', '#ff8fb5', INK);
+  path('M-.18 -.93 Q-.1 -.78 0 -.91 Q.1 -.78 .18 -.93 Z', '#fff', INK);
+  path('M-.36 -.5 Q-.04 -.4 .28 -.48', null, '#fff', .045);
+  // голова
+  oval(.03, -1.36, .44, .43, SKIN, INK);
+  path('M-.44 -1.32 C-.55 -1.95 .2 -2.08 .45 -1.68 Q.54 -1.52 .48 -1.34 Q.4 -1.52 .32 -1.6 Q.3 -1.48 .2 -1.46 Q.2 -1.58 .12 -1.66 Q.04 -1.5 -.16 -1.46 Q-.1 -1.56 -.14 -1.64 Q-.26 -1.48 -.34 -1.24 Q-.4 -1.14 -.44 -1.1 Z', HAIR, INK);
+  path('M-.18 -1.78 Q.02 -1.9 .22 -1.82', null, '#b97aab', .05);
+  // бантик
+  path('M-.32 -1.68 L-.55 -1.88 L-.52 -1.56 Z M-.32 -1.68 L-.1 -1.92 L-.08 -1.66 Z', '#ffd45c', INK);
+  oval(-.32, -1.69, .065, .065, '#ffb52e', INK);
+  const face = mood === 'hug' || mood === 'eat' ? 'happy' : mood === 'slip' ? 'dizzy' : 'open';
+  eye(.03, -1.32, face, '#7b6cf0'); eye(.31, -1.32, face, '#7b6cf0');
+  oval(-.1, -1.18, .085, .045, 'rgba(255,110,140,.45)');
+  oval(.41, -1.18, .06, .045, 'rgba(255,110,140,.45)');
+  if (mood === 'eat') oval(.21, -1.11, .055, .03 + Math.abs(Math.sin(t * 14)) * .04, '#c23b63', INK);
+  else if (mood === 'slip') oval(.2, -1.09, .055, .065, '#c23b63', INK);
+  else if (mood === 'sad') { path('M.13 -1.07 Q.2 -1.14 .27 -1.07', null, INK); oval(.01, -1.16, .035, .055, '#7fd0ff', INK); }
+  else path('M.12 -1.13 Q.21 -1.02 .3 -1.13 Z', '#c23b63', INK);
+  path('M.46 -1.29 Q.53 -1.24 .46 -1.21', null, INK, .03);   // носик
+  if (mood !== 'hug') {
+    if (mood === 'slip') limb(.14, -.82, .55, -1.15, .11, SKIN);
+    else arm(p, moving, SKIN);
+  }
+  if (mood === 'slip') for (let i = 0; i < 3; i++) {
+    const a = t * 6 + i * 2.1; star(.05 + Math.cos(a) * .5, -2.0 + Math.sin(a) * .12, .1);
+  }
+  g.restore();
+}
+function star(x, y, r) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  g.closePath(); g.fillStyle = '#ffd45c'; g.fill(); g.strokeStyle = INK; g.lineWidth = .025; g.stroke();
+}
+
+function drawBunny(x, y, moving, hugged) {
+  const hop = moving ? Math.abs(Math.sin(t * 8)) : 0;
+  g.save(); g.translate(x, y - hop * U * .2); g.scale(U, U);
+  oval(-.36, -.34, .14, .14, '#fff', INK);
+  const flap = moving ? hop * .25 : Math.sin(t * 2) * .05;
+  for (const [ex, rot] of [[-.02, -.55 - flap], [.24, -.12 - flap]]) {
+    g.save(); g.translate(ex, -.95); g.rotate(rot);
+    oval(0, -.3, .11, .36, '#fff', INK); oval(0, -.29, .052, .26, '#ffb3c9'); g.restore();
+  }
+  oval(-.08, -.34, .31, .29, '#fff', INK);
+  oval(-.2 - hop * .08, -.07 + hop * .02, .2, .085, '#fff', INK, hop * .5);
+  oval(.14 + hop * .08, -.07, .18, .085, '#fff', INK, -hop * .4);
+  oval(.12, -.74, .38, .34, '#fff', INK);
+  const face = hugged ? 'happy' : 'open';
+  bunnyeye(.1, -.77, face, '#c94f7c'); bunnyeye(.34, -.77, face, '#c94f7c');
+  oval(-.04, -.63, .08, .045, 'rgba(255,110,140,.45)'); oval(.43, -.63, .055, .04, 'rgba(255,110,140,.45)');
+  oval(.25, -.65, .033, .024, '#ff6f9f', INK);
+  path('M.18 -.59 Q.215 -.55 .25 -.6 Q.285 -.55 .32 -.59', null, INK, .025);
+  if (throwTime > 0) limb(-.05, -.42, -.42, -.55 - throwTime, .11, '#fff');
+  else limb(.02, -.4, .17, -.3, .1, '#fff');
+  g.restore();
+}
+
+function drawCandy(x, y, rot) {
+  g.save(); g.translate(x, y); g.scale(U, U); g.rotate(rot);
+  path('M-.12 0 L-.27 -.11 L-.27 .11 Z M.12 0 L.27 -.11 L.27 .11 Z', '#ffd45c', INK);
+  oval(0, 0, .14, .12, '#ff6f9f', INK); path('M-.05 -.1 Q.05 0 -.05 .1', null, '#fff', .035);
+  g.restore();
+}
+function drawBanana(x, y, rot) {
+  g.save(); g.translate(x, y); g.scale(U, U); g.rotate(rot);
+  path('M0 -.2 Q.1 -.08 .08 0 Q.28 .02 .32 .14 Q.12 .08 .03 .1 Q.04 .16 -.02 .2 Q-.08 .14 -.06 .08 Q-.18 .08 -.32 .14 Q-.26 0 -.08 0 Q-.1 -.1 0 -.2 Z', '#ffe14d', INK);
+  g.restore();
+}
+function heart(x, y, s, a) {
+  g.save(); g.globalAlpha = Math.max(0, a); g.translate(x, y); g.scale(s, s);
+  path('M0 .35 C-.7 -.1 -.45 -.65 0 -.28 C.45 -.65 .7 -.1 0 .35 Z', '#ff4f86', '#fff', .07);
+  g.restore();
+}
+
+function scenery() {
+  const sky = g.createLinearGradient(0, 0, 0, groundY);
+  sky.addColorStop(0, '#a9dcff'); sky.addColorStop(1, '#ffe3ef');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#ffe27a'; g.beginPath(); g.arc(W - 45, 45, 24, 0, 7); g.fill();
+  const loop = (i, gap, k) => ((i * gap - scroll * k) % (W + gap) + W + gap) % (W + gap) - gap / 2;
+  g.fillStyle = '#fff';
+  for (let i = 0; i < 6; i++) {
+    const x = loop(i, 230, .15), y = H * .14 + (i % 3) * H * .09;
+    g.beginPath(); g.arc(x, y, 16, 0, 7); g.arc(x + 20, y - 8, 21, 0, 7); g.arc(x + 42, y, 15, 0, 7); g.fill();
+  }
+  for (const [color, k, gap, r] of [['#c9edc9', .25, 260, 190], ['#a9df9f', .5, 200, 130]]) {
+    g.fillStyle = color;
+    for (let i = 0; i < Math.ceil(W / gap) + 2; i++) { g.beginPath(); g.ellipse(loop(i, gap, k), groundY + 10, r, r * .5, 0, Math.PI, 0); g.fill(); }
+  }
+  for (let i = 0; i < Math.ceil(W / 280) + 1; i++) {      // сакуры
+    const x = loop(i, 280, .7), h = U * 1.3;
+    g.fillStyle = '#9a6b5b'; g.fillRect(x - 5, groundY - h, 10, h);
+    g.fillStyle = '#ffbdd5';
+    g.beginPath();
+    for (const [dx, dy, r] of [[-.35, 0, .38], [.35, 0, .38], [0, -.32, .48]]) { g.moveTo(x + dx * U + r * U, groundY - h + dy * U); g.arc(x + dx * U, groundY - h + dy * U, r * U, 0, 7); }
+    g.fill();
+  }
+  g.fillStyle = '#7fcf72'; g.fillRect(0, groundY - 6, W, H - groundY + 6);
+  g.fillStyle = '#f4d7a6'; g.fillRect(0, groundY, W, Math.min(16, H - groundY));
+  for (let i = 0; i < Math.ceil(W / 70) + 1; i++) {
+    const x = loop(i, 70, 1), y = Math.min(H - 6, groundY + 22 + (i % 2) * 6);
+    g.fillStyle = i % 2 ? '#fff' : '#ff9fc0';
+    for (let p = 0; p < 5; p++) { g.beginPath(); g.arc(x + Math.cos(p * 1.256) * 4, y + Math.sin(p * 1.256) * 4, 3, 0, 7); g.fill(); }
+    g.fillStyle = '#ffd45c'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill();
+  }
+}
+
+/* ---------- цикл ---------- */
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; t += dt;
+  throwTime = Math.max(0, throwTime - dt);
+  if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').hidden = true;
+  if (moodTime >= 0 && (girlMood === 'eat' || girlMood === 'slip')) {
+    moodTime += dt;
+    if (moodTime > (girlMood === 'eat' ? .9 : 1.4)) girlMood = 'run';
+  }
+  const contact = U * .95 / (W || 1);
+  if (state === 'play') {
+    if (pauseBunny > 0) pauseBunny -= dt; else pb += speed * dt;
+  }
+  pg += (pgTarget - pg) * Math.min(1, dt * 3);
+  if (state === 'play') {
+    if (pg >= pb - .004) { pg = pgTarget = pb; finish('hug'); }
+    else if (pb + contact >= 1.02) finish('escape');
+  }
+  if (state === 'escape') pb += dt * .35;
+  if (endTimer > 0 && (endTimer -= dt) <= 0) showEnd();
+  if (state !== 'hug' && !calm) scroll += dt * U * (1.5 + (state === 'play' ? Math.max(0, speed / BASE_SPEED - 1) : 0));
+
+  scenery();
+  const gx = Math.max(U * 1.2, pg * W);
+  let bx = state === 'menu' ? Math.max(gx + U * 1.9, W * .66) : pb * W + U * .95;
+  if (state === 'hug') bx = gx + U * .5;
+  for (const p of peels) { p.x -= dt * U * 1.5; drawBanana(p.x, groundY - U * .08, 0); }
+  peels = peels.filter(p => p.x > -U);
+
+  const running = state === 'menu' || state === 'play';
+  drawGirl(gx, groundY, girlMood, running && girlMood !== 'slip');
+  drawBunny(bx, state === 'hug' ? groundY - U * .25 : groundY, state !== 'hug', state === 'hug');
+  if (state === 'hug') {                   // руки поверх зайчика
+    g.save(); g.translate(gx, groundY); g.scale(U, U);
+    limb(-.05, -.78, .72, -.62, .12, SKIN); limb(.16, -.82, .82, -.42, .12, SKIN);
+    g.restore();
+    if (Math.random() < dt * 9) hearts.push({ x: gx + U * (Math.random() * 1.4 - .4), y: groundY - U * 1.4, s: U * (.2 + Math.random() * .3), life: 1.8 });
+  }
+  for (const h of hearts) { h.life -= dt; h.y -= dt * U * .8; heart(h.x + Math.sin(h.life * 5) * 8, h.y, h.s, h.life); }
+  hearts = hearts.filter(h => h.life > 0);
+
+  for (const f of flying) {
+    f.k += dt / .6;
+    const k = Math.min(1, f.k), candy = f.kind === 'candy';
+    const x0 = bx - U * .3, y0 = groundY - U * .7;
+    const x1 = gx + U * (candy ? .25 : .45), y1 = groundY - U * (candy ? 1.1 : .08);
+    const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * U * 1.1;
+    (candy ? drawCandy : drawBanana)(x, y, k * (candy ? 7 : 12.566));
+    if (f.k >= 1) {
+      girlMood = candy ? 'eat' : 'slip'; moodTime = 0;
+      if (candy) tone([880], 'sine', .07);
+      else { tone([600, 400, 200], 'sawtooth', .07); peels.push({ x: x1 }); pgTarget = Math.max(.06, pgTarget - (novice ? BANANA / 2 : BANANA)); }
+    }
+  }
+  flying = flying.filter(f => f.k < 1);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- управление ---------- */
+for (const k of ['1','2','3','4','5','del','6','7','8','9','0','ok']) {
+  const b = document.createElement('button');
+  b.textContent = k === 'del' ? '⌫' : k === 'ok' ? '✓' : k;
+  if (k === 'ok') b.className = 'primary';
+  b.setAttribute('aria-label', k === 'del' ? 'Стереть' : k === 'ok' ? 'Ответить' : k);
+  b.onclick = () => press(k);
+  $('keys').appendChild(b);
+}
+addEventListener('keydown', e => {
+  if (state !== 'play') return;
+  if (/^\d$/.test(e.key)) press(e.key);
+  else if (e.key === 'Backspace') press('del');
+  else if (e.key === 'Enter') press('ok');
+  else return;
+  e.preventDefault();
+});
+$('nameScreen').addEventListener('submit', e => {
+  e.preventDefault();
+  playerName = $('nameInput').value.trim() || 'Дружок';
+  try { localStorage.setItem('zaichik-name', playerName); } catch (err) {}
+  $('who').textContent = playerName;
+  $('hello').textContent = 'Привет, ' + playerName + '! Выбери игру';
+  show('modeScreen');
+});
+try { $('nameInput').value = localStorage.getItem('zaichik-name') || ''; } catch (e) {}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  if (mode === 'all') return start();
+  $('numTitle').textContent = mode === 'one' ? 'На какое число умножаем?' : 'До какого числа?';
+  $('numHint').textContent = mode === 'one' ? 'Все примеры будут с этим числом.' : 'Будут примеры на 2, 3 и дальше до выбранного числа.';
+  $('nums').textContent = '';
+  for (let n = mode === 'one' ? 2 : 3; n <= 9; n++) {
+    const nb = document.createElement('button');
+    nb.textContent = n; nb.onclick = () => { num = n; start(); };
+    $('nums').appendChild(nb);
+  }
+  show('numScreen');
+});
+$('backBtn').onclick = () => show('modeScreen');
+$('menuBtn').onclick = toModes;
+$('modesBtn').onclick = toModes;
+$('againBtn').onclick = start;
+$('soundBtn').onclick = () => { muted = !muted; $('soundBtn').textContent = muted ? 'Звук: выкл' : 'Звук: вкл'; };
+
+resize();
+requestAnimationFrame(frame);
+</script>
+
+</body></html>
